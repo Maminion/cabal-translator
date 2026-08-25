@@ -726,12 +726,12 @@ Mystery Box</textarea>
     const tableId = 'tbl-' + idx + '-' + Math.random().toString(36).slice(2, 7);
 
     let group = [];
-    let groupLen = theadEl ? theadEl.outerHTML.length : 0;
+    const theadLen = theadEl ? theadEl.outerHTML.length : 0; let groupLen = theadLen;
     let isFirstGroup = true;
     function pushGroup() {
       if (!group.length) return;
       const tbl = document.createElement('table');
-      if (isFirstGroup && theadEl) tbl.appendChild(theadEl.cloneNode(true));
+      if (theadEl) tbl.appendChild(theadEl.cloneNode(true));
       const tbody = document.createElement('tbody');
       group.forEach(r => tbody.appendChild(r.cloneNode(true)));
       tbl.appendChild(tbody);
@@ -739,7 +739,7 @@ Mystery Box</textarea>
       plan.push({ type: 'tableRows', tableId, isFirst: isFirstGroup, tableOpenAttrs });
       isFirstGroup = false;
       group = [];
-      groupLen = 0;
+      groupLen = theadLen;
     }
     rows.forEach(row => {
       const rLen = row.outerHTML.length;
