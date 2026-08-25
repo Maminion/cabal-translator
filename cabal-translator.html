@@ -1345,6 +1345,57 @@ Mystery Box</textarea>
     return unitOutputs.join('\n\n');
   }
 
+  // The "don't translate this column" instruction in the system prompt is just a request -
+  // Gemini sometimes translates protected-column content anyway (item Rank/rarity words like
+  // "Rare" are common English words it reflexively translates even with the column header
+  // right there for context). Instead of relying on the model to obey, this walks the
+  // ORIGINAL and TRANSLATED HTML side by side once translation finishes and force-restores
+  // the original cell content for any column whose header matches the user's protected-
+  // columns list - a hard guarantee instead of a prompt suggestion. Table/row counts must
+  // match between original and translated (i.e. the model didn't add/remove rows) for a
+  // given table to be touched; anything that doesn't line up is left as-is rather than risk
+  // corrupting it.
+  function enforceProtectedColumns(originalHtml, translatedHtml, protectedColumnsRaw) {
+    const protectedCols = (protectedColumnsRaw || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (!protectedCols.length) return translatedHtml;
+
+    const origDoc = new DOMParser().parseFromString(originalHtml, 'text/html');
+    const transDoc = new DOMParser().parseFromString(translatedHtml, 'text/html');
+    const origTables = Array.from(origDoc.querySelectorAll('table'));
+    const transTables = Array.from(transDoc.querySelectorAll('table'));
+    if (origTables.length !== transTables.length) return translatedHtml;
+
+    origTables.forEach((origTable, ti) => {
+      const transTable = transTables[ti];
+      const headerRow = origTable.querySelector('thead tr') || origTable.querySelector('tr');
+      if (!headerRow) return;
+      const headerCells = Array.from(headerRow.children);
+      const protectedIdx = [];
+      headerCells.forEach((th, ci) => {
+        const text = (th.textContent || '').trim().toLowerCase();
+        if (protectedCols.includes(text)) protectedIdx.push(ci);
+      });
+      if (!protectedIdx.length) return;
+
+      const origBodyRows = Array.from(origTable.querySelectorAll(':scope > tbody > tr'));
+      const transBodyRows = Array.from(transTable.querySelectorAll(':scope > tbody > tr'));
+      if (origBodyRows.length !== transBodyRows.length) return;
+
+      origBodyRows.forEach((origRow, ri) => {
+        const transRow = transBodyRows[ri];
+        const origCells = Array.from(origRow.children);
+        const transCells = Array.from(transRow.children);
+        protectedIdx.forEach(ci => {
+          if (origCells[ci] && transCells[ci]) {
+            transCells[ci].innerHTML = origCells[ci].innerHTML;
+          }
+        });
+      });
+    });
+
+    return transDoc.body.innerHTML;
+  }
+
   async function translateHtmlSmart(model, systemPrompt, input, cacheParams) {
     // maxChars=1 forces chunkHtmlForTranslation's existing, proven splitting logic (including
     // its oversized-table row-grouping) down to the finest possible granularity: one top-level
@@ -1398,7 +1449,7 @@ Mystery Box</textarea>
     }
     if (newSharedEntries.length) batchStoreSharedCache(newSharedEntries);
 
-    return reassembleHtmlChunks(unitOutputs, unitPlan);
+    return enforceProtectedColumns(input, reassembleHtmlChunks(unitOutputs, unitPlan), protectedColumnsEl.value);
   }
 
   async function translate() {
