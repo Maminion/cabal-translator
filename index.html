@@ -1224,6 +1224,7 @@ Mystery Box</textarea>
   // asking the user to manually shorten the input. Stops splitting below ~400 chars or after
   // 4 levels deep to avoid runaway request counts.
   async function translateChunkAutoSplit(model, systemPrompt, text, inputType, cacheParams, statusPrefix, maxChars, depth) {
+    if (!text.trim()) return text;
     const cacheKey = await buildCacheKey(cacheParams.inputType, cacheParams.sourceLang, cacheParams.targetLang, cacheParams.tone, text);
     let lastErr;
     // A timeout is often just Gemini being briefly slow that moment, not proof the chunk
